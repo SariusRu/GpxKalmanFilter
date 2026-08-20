@@ -18,9 +18,10 @@ from GpxTrackPoint import GpxTrackPoint, read_gpx, save_gpx
 from GpxInterpolation import interpolate
 from Kalman import KalmanCV
 
-N_GAP_POINTS = 800000  # number of points to fill in the gap
+N_GAP_POINTS = 50  # number of points to fill in the gap
 THRESHOLD_METER = 100_000 # 100 km
 THRESHOLD_MINUTES = -1
+POINTS = 50
 
 # ----------------------------------------------------------------------
 # Coordinate helpers
@@ -143,8 +144,8 @@ def reconstruct_gap(left_track, right_track, n_gap_points):
         alt = alt_start + i * dalt_gap
         gap_with_time.append(GpxTrackPoint(g_lat, g_lon, alt, t, None))
 
-    full_track = left_part + gap_with_time + right_part
-    return full_track
+    #full_track = left_part + gap_with_time + right_part
+    return gap_with_time
 
 
 def detect_gaps(points, threshold_minutes=THRESHOLD_MINUTES, threshold_meter = THRESHOLD_METER):
@@ -181,31 +182,43 @@ def detect_gaps(points, threshold_minutes=THRESHOLD_MINUTES, threshold_meter = T
 # Run and print result
 # ----------------------------------------------------------------------
 if __name__ == "__main__":
-    filename = "../DLH463.gpx"
+    filename = "../DLH454.gpx"
+
+    print("Processing " + filename)
     trackpoints = read_gpx(filename)
+    print("Read " + str(len(trackpoints)) + " from file")
     gaps = detect_gaps(trackpoints)
 
-    current_point = 0
-    full_track = []
+    if len(gaps) == 0:
+        print("[1] No gaps to fill.")
+        full_track = trackpoints
+    else:
+        print("[1] Filling " + str(len(gaps)) + " gaps")
 
-    for gap in gaps:
-        left_track = trackpoints[gap-10:gap]
-        right_track = trackpoints[gap+1:gap+11]
-        track_reconstructed = reconstruct_gap(left_track, right_track, N_GAP_POINTS)
+        current_point = 0
+        full_track = []
 
-        for i in range(current_point, gap-10):
+        for gap in gaps:
+            print("Processing Gap " + str(current_point) + "/" + str(gap))
+            left_track = trackpoints[gap-POINTS:gap]
+            right_track = trackpoints[gap+1:gap+1+POINTS]
+            track_reconstructed = reconstruct_gap(left_track, right_track, N_GAP_POINTS)
+
+            print("Adding existing points")
+            for i in range(current_point, gap+1):
+                full_track.append(trackpoints[i])
+                current_point = current_point + 1
+
+            print("Adding Filled points")
+            for i in track_reconstructed:
+                full_track.append(i)
+        
+        for i in range(current_point, len(trackpoints)-1):
             full_track.append(trackpoints[i])
             current_point = current_point + 1
 
-        for i in track_reconstructed:
-            full_track.append(i)
-
-        current_point = current_point + 20
-    
-    for i in range(current_point, len(trackpoints)-1):
-        full_track.append(trackpoints[i])
-        current_point = current_point + 1
-
-    interpolated_track = interpolate(full_track, 10, 800, True)
-    save_gpx(interpolated_track)
+    print("[2] Interpolating")
+    interpolated_track = interpolate(full_track, 500, None, True)
+    filename = filename.replace(".gpx", "_interpolated.gpx")
+    save_gpx(interpolated_track, filename)
     
